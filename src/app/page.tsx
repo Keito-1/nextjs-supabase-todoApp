@@ -4,6 +4,11 @@ import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabaseClient'
 import { Todo } from '@/types/todo'
 import Link from 'next/link'
+import TodoList from '../components/TodoList'
+import TodoForm from '../components/TodoForm'
+import FilterControls from '../components/FilterControls'
+import useCurrentUser from '../hooks/useCurrentUser'
+
 
 export default function Home() {
   const [todos, setTodos] = useState<Todo[]>([])
@@ -14,6 +19,7 @@ export default function Home() {
   const [filterStatus, setFilterStatus] = useState<'all' | 'done' | 'undone'>('all')
   const [searchKeyword, setSearchKeyword] = useState('')
 
+  const user = useCurrentUser()
 
   const fetchTodos = async () => {
     const { data, error } = await supabase
@@ -101,117 +107,51 @@ export default function Home() {
 
   return (
     <main className="p-4 max-w-xl mx-auto">
+      {user && (
+        <div className="text-sm text-right text-white-100 mb-2">
+          ログイン中：{user.email}
+        </div>
+      )}
       <Link
         href="/todos/create"
         className="inline-block mb-4 text-blue-600 underline"
       >
         新規TODOを作成する
       </Link>
-      <div className="mb-4 flex flex-wrap gap-2 items-center">
-        {/* ソート */}
-        <select
-          className="border p-2 rounded"
-          value={sortOrder}
-          onChange={(e) => setSortOrder(e.target.value as 'asc' | 'desc')}
-        >
-          <option value="desc">新しい順</option>
-          <option value="asc">古い順</option>
-        </select>
+      <FilterControls
+        sortOrder={sortOrder}
+        onSortChange={(val) => setSortOrder(val)}
+        filterStatus={filterStatus}
+        onFilterChange={(val) => setFilterStatus(val)}
+        searchKeyword={searchKeyword}
+        onSearchChange={(val) => setSearchKeyword(val)}
+      />
 
-        {/* フィルター */}
-        <select
-          className="border p-2 rounded"
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value as 'all' | 'done' | 'undone')}
-        >
-          <option value="all">すべて</option>
-          <option value="done">完了のみ</option>
-          <option value="undone">未完了のみ</option>
-        </select>
-
-        {/* 検索 */}
-        <input
-          type="text"
-          className="border p-2 rounded"
-          placeholder="キーワード検索"
-          value={searchKeyword}
-          onChange={(e) => setSearchKeyword(e.target.value)}
-        />
-      </div>
 
       <h1 className="text-xl font-bold mb-4">TODO一覧</h1>
 
       {/* 追加フォーム */}
-      <div className="mb-6 flex gap-2">
-        <input
-          type="text"
-          className="border p-2 flex-1 rounded"
-          placeholder="新しいTODOを入力"
-          value={newTitle}
-          onChange={(e) => setNewTitle(e.target.value)}
-        />
-        <button
-          className="bg-blue-500 text-white px-4 py-2 rounded"
-          onClick={addTodo}
-        >
-          追加
-        </button>
-      </div>
+      <TodoForm
+        onAdd={async (title, user_id) => {
+          await supabase
+          .from('todos')
+          .insert({ title, user_id, is_done: false })
+          fetchTodos()
+        }}
+      />
 
       {/* TODOリスト */}
-      <ul className="space-y-2">
-        {filteredTodos.map((todo) => (
-          <li key={todo.id} className="border p-2 rounded">
-            {editingId === todo.id ? (
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  className="border p-1 flex-1 rounded"
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
-                />
-                <button
-                  className="bg-green-500 text-white px-2 rounded"
-                  onClick={updateTodo}
-                >
-                  更新
-                </button>
-                <button
-                  className="bg-gray-300 px-2 rounded"
-                  onClick={cancelEdit}
-                >
-                  キャンセル
-                </button>
-              </div>
-            ) : (
-              <div className="flex justify-between items-center">
-                <div>
-                  <Link href={`/todos/${todo.id}`} className="font-medium hover:underline">
-                    {todo.title}
-                  </Link>
-                  <span className="text-sm text-gray-500">
-                    [{todo.is_done ? '完了' : '未完了'}]
-                  </span>
-                </div>
-                <div className='flex gap-3'>
-                  <button
-                    className="text-blue-600 underline"
-                    onClick={() => startEdit(todo)}
-                  >
-                    編集
-                  </button>
-                  <button
-                    className="text-red-600 underline"
-                    onClick={() => deleteTodo(todo.id)}
-                  >
-                    削除
-                  </button>
-                </div>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
+      <TodoList
+        todos={filteredTodos}
+        onUpdate={async (id, title) => {
+          await supabase.from('todos').update({ title }).eq('id', id)
+          fetchTodos()
+        }}
+        onDelete={async (id) => {
+          await supabase.from('todos').delete().eq('id', id)
+          fetchTodos()
+        }}
+      />
     </main>
   )
 }
